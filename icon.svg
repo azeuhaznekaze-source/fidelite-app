@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="42" fill="#D4580A"/>
+  <circle cx="96" cy="90" r="58" fill="#FFD700" opacity="0.15"/>
+  <text x="96" y="122" font-size="88" text-anchor="middle" font-family="Apple Color Emoji,Segoe UI Emoji,sans-serif">🍕</text>
+  <rect x="28" y="148" width="136" height="26" rx="13" fill="rgba(0,0,0,0.25)"/>
+  <text x="96" y="166" font-size="14" text-anchor="middle" font-family="-apple-system,sans-serif" font-weight="700" fill="white" letter-spacing="1">FIDÉLITÉ</text>
+</svg>

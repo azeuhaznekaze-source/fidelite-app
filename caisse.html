@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chez Moi — Caisse QR</title>
+  <meta name="theme-color" content="#D4580A">
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #2C1810 0%, #D4580A 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .card {
+      background: white;
+      border-radius: 32px;
+      padding: 40px 32px;
+      text-align: center;
+      width: min(420px, calc(100vw - 32px));
+      box-shadow: 0 24px 80px rgba(0,0,0,0.4);
+    }
+    .brand { display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:8px; }
+    .brand-icon { width:42px; height:42px; border-radius:50%; background:#F5ECD9; display:flex; align-items:center; justify-content:center; font-size:22px; }
+    .brand-name { font-weight:900; font-size:20px; color:#2C1810; }
+    .tagline { color:#999; font-size:13px; margin-bottom:24px; }
+    .pts-label { font-size:13px; font-weight:700; color:#D4580A; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px; }
+
+    /* QR container */
+    .qr-wrap {
+      background: #FFF9F3;
+      border: 3px solid #FFE4CC;
+      border-radius: 24px;
+      padding: 20px;
+      margin: 16px 0;
+      position: relative;
+    }
+    .qr-wrap img { display:block; margin:0 auto; border-radius:12px; }
+    .qr-code-text {
+      font-family: monospace;
+      font-size: 10px;
+      color: #CCC;
+      margin-top: 8px;
+      word-break: break-all;
+    }
+
+    /* Timer */
+    .timer-row { display:flex; align-items:center; justify-content:center; gap:8px; margin:12px 0; }
+    .timer-icon { font-size:16px; }
+    .timer-text { font-size:14px; color:#888; }
+    .timer-val { font-weight:800; color:#D4580A; font-size:16px; font-variant-numeric:tabular-nums; }
+
+    /* Points selector */
+    .pts-selector { margin:16px 0 8px; }
+    .pts-selector-label { font-size:12px; color:#AAA; margin-bottom:10px; }
+    .pts-btns { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+    .pts-btn {
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 2px solid #E8D5C0;
+      background: white;
+      font-weight:800;
+      font-size:14px;
+      color:#2C1810;
+      cursor:pointer;
+      transition: all 0.15s;
+    }
+    .pts-btn:hover { background:#FFF4E8; border-color:#D4580A; }
+    .pts-btn.active { background:#D4580A; color:white; border-color:#D4580A; }
+
+    /* Progress bar */
+    .refresh-bar { height:4px; background:#F0E8E0; border-radius:4px; overflow:hidden; margin-top:16px; }
+    .refresh-fill {
+      height:100%;
+      background: linear-gradient(90deg, #D4580A, #FFD700);
+      border-radius:4px;
+      transition: width 1s linear;
+    }
+    .footer-note { font-size:11px; color:#CCC; margin-top:12px; }
+
+    /* Status badge */
+    .valid-badge {
+      display:inline-flex; align-items:center; gap:6px;
+      background:#E8F5E9; color:#2e7d32; font-size:12px; font-weight:700;
+      padding:5px 12px; border-radius:20px; margin-bottom:12px;
+    }
+    .valid-dot { width:7px; height:7px; background:#4caf50; border-radius:50%; animation:pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">
+    <div class="brand-icon">🍕</div>
+    <div class="brand-name">Chez Moi</div>
+  </div>
+  <div class="tagline">Programme de fidélité</div>
+
+  <div class="valid-badge">
+    <span class="valid-dot"></span>
+    QR Code actif
+  </div>
+
+  <div class="pts-label">Points à attribuer : <span id="ptsDisplay">15</span> pts</div>
+
+  <div class="qr-wrap">
+    <img id="qrImg" src="" width="220" height="220" alt="QR Code">
+    <div class="qr-code-text" id="qrText"></div>
+  </div>
+
+  <div class="timer-row">
+    <span class="timer-icon">⏱</span>
+    <span class="timer-text">Renouvellement dans</span>
+    <span class="timer-val" id="timer">5:00</span>
+  </div>
+
+  <div class="pts-selector">
+    <div class="pts-selector-label">Choisir les points selon la commande</div>
+    <div class="pts-btns">
+      <button class="pts-btn" onclick="setPts(5)">+5 pts</button>
+      <button class="pts-btn" onclick="setPts(10)">+10 pts</button>
+      <button class="pts-btn active" onclick="setPts(15)">+15 pts</button>
+      <button class="pts-btn" onclick="setPts(20)">+20 pts</button>
+      <button class="pts-btn" onclick="setPts(30)">+30 pts ⭐</button>
+    </div>
+  </div>
+
+  <div class="refresh-bar"><div class="refresh-fill" id="refreshBar" style="width:100%"></div></div>
+  <div class="footer-note" id="footerNote">Le QR se renouvelle automatiquement toutes les 5 minutes</div>
+</div>
+
+<script>
+  const SHOP_ID = 'CM01';
+  const SHOP_SECRET = 'CHEZMOI_2026_SECRET';
+  const SLOT_DURATION = 300000; // 5 minutes
+
+  let currentPts = 15;
+
+  function simpleHash(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 0x01000193);
+      h = h >>> 0;
+    }
+    return h.toString(36).toUpperCase().padStart(7,'0').substring(0,7);
+  }
+
+  function generateQRData(pts) {
+    const slot = Math.floor(Date.now() / SLOT_DURATION);
+    const hash = simpleHash(SHOP_SECRET + '-' + slot);
+    return SHOP_ID + '-' + slot + '-' + pts + '-' + hash;
+  }
+
+  function setPts(pts) {
+    currentPts = pts;
+    document.getElementById('ptsDisplay').textContent = pts;
+    document.querySelectorAll('.pts-btn').forEach(b => {
+      b.classList.toggle('active', b.textContent.includes('+' + pts));
+    });
+    refreshQR();
+  }
+
+  function refreshQR() {
+    const data = generateQRData(currentPts);
+    const url = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='
+      + encodeURIComponent(data)
+      + '&color=2C1810&bgcolor=FFF9F3&ecc=H&qzone=1';
+    document.getElementById('qrImg').src = url;
+    document.getElementById('qrText').textContent = data;
+  }
+
+  function updateTimer() {
+    const now = Date.now();
+    const slotStart = Math.floor(now / SLOT_DURATION) * SLOT_DURATION;
+    const elapsed = now - slotStart;
+    const remaining = SLOT_DURATION - elapsed;
+    const mins = Math.floor(remaining / 60000);
+    const secs = Math.floor((remaining % 60000) / 1000);
+    document.getElementById('timer').textContent = mins + ':' + String(secs).padStart(2,'0');
+    const pct = (remaining / SLOT_DURATION) * 100;
+    document.getElementById('refreshBar').style.width = pct + '%';
+
+    // Auto-refresh when slot changes
+    if (secs === 59 && mins === 4) refreshQR(); // New slot started
+  }
+
+  // Init
+  refreshQR();
+  setInterval(updateTimer, 1000);
+  updateTimer();
+
+  // Keep awake (for tablets)
+  if ('wakeLock' in navigator) {
+    navigator.wakeLock.request('screen').catch(() => {});
+  }
+</script>
+</body>
+</html>

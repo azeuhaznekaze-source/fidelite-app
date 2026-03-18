@@ -1,0 +1,26 @@
+{
+  "name": "Chez Moi — Fidélité",
+  "short_name": "Chez Moi",
+  "description": "Cumule des points et débloque des récompenses",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F5ECD9",
+  "theme_color": "#D4580A",
+  "lang": "fr-FR",
+  "categories": ["food", "lifestyle"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scanner",
+      "short_name": "Scanner",
+      "description": "Scanner ma commande",
+      "url": "./?scan=1",
+      "icons": [{ "src": "icon.svg", "sizes": "any" }]
+    }
+  ]
+}
