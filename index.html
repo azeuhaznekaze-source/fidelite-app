@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Chez Moi — Programme de fidélité</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    body { background: #1a1a2e; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .phone-frame {
+      width: 390px;
+      height: 844px;
+      background: white;
+      border-radius: 44px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 40px 80px rgba(0,0,0,0.6), 0 0 0 12px #111, 0 0 0 14px #333;
+    }
+    .phone-inner { width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; }
+    .phone-inner::-webkit-scrollbar { display: none; }
+    /* Notch */
+    .notch {
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 120px; height: 34px;
+      background: #111;
+      border-radius: 0 0 20px 20px;
+      z-index: 100;
+    }
+    /* Scrollbar hide */
+    ::-webkit-scrollbar { display: none; }
+    /* Animations */
+    @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes bounce { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    @keyframes toastIn { from { transform: translate(-50%, 20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    .fade-in { animation: fadeIn 0.5s ease forwards; }
+    .slide-up { animation: slideUp 0.4s ease forwards; }
+    .toast-anim { animation: toastIn 0.3s ease forwards; }
+    /* Pill tag */
+    .pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; }
+    /* Bottom nav */
+    .bottom-nav { position: sticky; bottom: 0; background: white; border-top: 1px solid #f0f0f0; display: flex; z-index: 50; }
+    .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 10px 0; cursor: pointer; transition: all 0.2s; }
+    .nav-item span:first-child { font-size: 22px; }
+    .nav-item span:last-child { font-size: 10px; font-weight: 600; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <!-- Desktop hint -->
+  <div style="position:fixed;top:20px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.1);color:white;padding:8px 16px;border-radius:20px;font-size:12px;z-index:999;">
+    📱 Aperçu mobile — fais défiler dans le téléphone
+  </div>
+
+  <div class="phone-frame">
+    <div class="notch"></div>
+    <div class="phone-inner" id="app-root"></div>
+  </div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // ============================================================
+    // 🎨 CONFIG MARQUE — modifie ici pour personnaliser
+    // ============================================================
+    const BRAND = {
+      name: "Chez Moi",
+      emoji: "🍕",
+      tagline: "Ta pizzeria du quartier",
+      bg: "#C8956C",
+      bgDark: "#9B6B42",
+      card: "#F5ECD9",
+      accent: "#D4580A",
+      text: "#2C1810",
+    };
+
+    // ============================================================
+    // 🎁 RÉCOMPENSES — modifie ici
+    // ============================================================
+    const REWARDS = [
+      { id:1, title:"1 BOISSON OFFERTE",       pts:50,  emoji:"🥤", items:["🥤","🧃","☕"], desc:"Au choix dans notre sélection" },
+      { id:2, title:"1 PIZZA OFFERTE",          pts:120, emoji:"🍕", items:["🍕","🧄","🫓"], desc:"Pizza 30cm de votre choix" },
+      { id:3, title:"1 MENU COMPLET OFFERT",    pts:200, emoji:"🍽️", items:["🍕","🥤","🍰"], desc:"Pizza + boisson + dessert" },
+      { id:4, title:"10% SUR TA COMMANDE",      pts:80,  emoji:"💰", big:"10%",              desc:"Réduction sur ta prochaine commande" },
+    ];
+
+    // ============================================================
+    // COMPOSANT TOAST
+    // ============================================================
+    function Toast({ msg }) {
+      return (
+        <div className="toast-anim" style={{
+          position:"fixed", bottom:90, left:"50%", transform:"translateX(-50%)",
+          background:"#1a1a2e", color:"white", padding:"12px 20px", borderRadius:20,
+          fontSize:14, fontWeight:700, whiteSpace:"nowrap", zIndex:9999,
+          boxShadow:"0 8px 24px rgba(0,0,0,0.3)"
+        }}>{msg}</div>
+      );
+    }
+
+    // ============================================================
+    // COMPOSANT CARTE RÉCOMPENSE
+    // ============================================================
+    function RewardCard({ r, pts, onClick }) {
+      const unlocked = pts !== undefined && pts >= r.pts;
+      return (
+        <div onClick={onClick} style={{
+          background: "linear-gradient(150deg, #F5ECD9, #EDD5B3)",
+          borderRadius:24, padding:16, cursor:"pointer",
+          position:"relative", overflow:"hidden", minHeight:180,
+          display:"flex", flexDirection:"column", justifyContent:"space-between",
+          opacity: pts !== undefined && !unlocked ? 0.65 : 1,
+          transition:"transform 0.15s", flexShrink:0,
+        }}>
+          {/* Watermark */}
+          <div style={{position:"absolute",bottom:-10,right:-10,fontSize:60,opacity:0.08}}>🍕</div>
+
+          {/* Lock overlay */}
+          {pts !== undefined && !unlocked && (
+            <div style={{
+              position:"absolute",top:8,right:8,
+              background:"rgba(0,0,0,0.5)", color:"white",
+              borderRadius:12, padding:"2px 8px", fontSize:11, fontWeight:700
+            }}>🔒 {r.pts} pts</div>
+          )}
+          {pts !== undefined && unlocked && (
+            <div style={{
+              position:"absolute",top:8,right:8,
+              background:"#22c55e", color:"white",
+              borderRadius:12, padding:"2px 8px", fontSize:11, fontWeight:700
+            }}>✓ Dispo</div>
+          )}
+
+          {/* Contenu */}
+          {r.big ? (
+            <div style={{fontSize:52,fontWeight:900,color:BRAND.bg,opacity:0.7,lineHeight:1}}>{r.big}</div>
+          ) : (
+            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              {r.items.map((it,i) => <span key={i} style={{fontSize:28}}>{it}</span>)}
+            </div>
+          )}
+
+          {/* Badge */}
+          <div>
+            <div style={{
+              background:BRAND.bgDark, color:"white",
+              borderRadius:12, padding:"8px 12px",
+              fontSize:11, fontWeight:900, textAlign:"center", lineHeight:1.3
+            }}>{r.title}</div>
+            <div style={{fontSize:11,color:BRAND.bgDark,fontWeight:600,marginTop:6,textAlign:"center"}}>
+              {r.pts} points
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ============================================================
+    // ÉCRAN WELCOME
+    // ============================================================
+    function Welcome({ onNext }) {
+      const [phone, setPhone] = useState("");
+      const [toast, setToast] = useState(null);
+      const [cardIdx, setCardIdx] = useState(0);
+
+      const showToast = (m) => { setToast(m); setTimeout(()=>setToast(null),2500); };
+
+      return (
+        <div style={{background:BRAND.bg, minHeight:"100%", display:"flex", flexDirection:"column"}}>
+          {/* Status bar space */}
+          <div style={{height:44}} />
+
+          {/* Header */}
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 20px 8px"}}>
+            <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <div style={{
+                width:48,height:48,borderRadius:"50%",
+                background:BRAND.bgDark,display:"flex",alignItems:"center",
+                justifyContent:"center",fontSize:24,boxShadow:"0 4px 12px rgba(0,0,0,0.25)"
+              }}>{BRAND.emoji}</div>
+              <div>
+                <div style={{fontWeight:900,color:"white",fontSize:16}}>{BRAND.name}</div>
+                <div style={{fontSize:11,color:"rgba(255,255,255,0.7)"}}>{BRAND.tagline}</div>
+              </div>
+            </div>
+            <div style={{
+              border:"1px solid rgba(255,255,255,0.4)", color:"white",
+              borderRadius:20, padding:"4px 12px", fontSize:12, fontWeight:700
+            }}>FR ▾</div>
+          </div>
+
+          {/* Titre */}
+          <div style={{padding:"12px 20px 16px"}}>
+            <h1 style={{color:"white",fontWeight:900,fontSize:22,lineHeight:1.3}}>
+              Cumule des points et<br/>débloque tes récompenses 🎁
+            </h1>
+          </div>
+
+          {/* Carrousel récompenses */}
+          <div style={{
+            display:"flex", gap:12, overflowX:"auto", padding:"0 20px 8px",
+            scrollSnapType:"x mandatory", scrollbarWidth:"none"
+          }}>
+            {REWARDS.map(r => (
+              <div key={r.id} style={{scrollSnapAlign:"start",flexShrink:0,width:160}}>
+                <RewardCard r={r} />
+              </div>
+            ))}
+          </div>
+
+          {/* Formulaire inscription */}
+          <div style={{
+            margin:"12px 12px 12px", borderRadius:28, padding:24,
+            background:"white", boxShadow:"0 20px 60px rgba(0,0,0,0.2)",
+            animation:"slideUp 0.5s ease"
+          }}>
+            <div style={{fontWeight:900,fontSize:20,color:BRAND.text,marginBottom:4}}>
+              Pour en profiter 👇
+            </div>
+            <div style={{fontSize:13,color:"#999",marginBottom:16}}>
+              Gratuit, sans spam. Juste des bons plans.
+            </div>
+
+            {/* Input téléphone */}
+            <div style={{display:"flex",gap:8,marginBottom:14}}>
+              <div style={{
+                background:BRAND.card,borderRadius:14,
+                padding:"12px 14px",fontSize:13,fontWeight:700,
+                color:BRAND.text,display:"flex",alignItems:"center",gap:4
+              }}>🇫🇷 +33</div>
+              <input
+                type="tel"
+                placeholder="6 xx xx xx xx"
+                value={phone}
+                onChange={e => setPhone(e.target.value.replace(/\D/g,'').slice(0,9))}
+                style={{
+                  flex:1,background:BRAND.card,border:"none",borderRadius:14,
+                  padding:"12px 14px",fontSize:14,color:BRAND.text,outline:"none"
+                }}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (phone.length >= 9) onNext(phone);
+                else showToast("⚠️ Numéro incomplet");
+              }}
+              style={{
+                width:"100%",padding:"15px 0",borderRadius:16,border:"none",
+                background:`linear-gradient(135deg, ${BRAND.accent}, ${BRAND.bgDark})`,
+                color:"white",fontWeight:900,fontSize:16,cursor:"pointer",
+                boxShadow:"0 6px 20px rgba(212,88,10,0.4)", transition:"transform 0.1s"
+              }}
+              onMouseDown={e=>e.target.style.transform="scale(0.97)"}
+              onMouseUp={e=>e.target.style.transform="scale(1)"}
+            >Rejoindre le programme ✨</button>
+
+            <div style={{textAlign:"center",fontSize:11,color:"#ccc",marginTop:10}}>
+              En continuant, tu acceptes de recevoir des SMS
+            </div>
+          </div>
+
+          {toast && <Toast msg={toast} />}
+        </div>
+      );
+    }
+
+    // =======================================================================================
+    // ÉCRAN OTP
+    // ============================================================
+    function OTP({ phone, onNext, onBack }) {
+      const [digits, setDigits] = useState(["","","",""]);
+      const refs = [useRef(),useRef(),useRef(),useRef()];
+
+      const handle = (val, i) => {
+        const d = [...digits];
+        d[i] = val.replace(/\D/g,'').slice(-1);
+        setDigits(d);
+        if (val && i < 3) refs[i+1].current?.focus();
+        if (d.every(x=>x!=="")) setTimeout(()=>onNext(), 300);
+      };
+
+      return (
+        <div style={{
+          background:BRAND.bg, minHeight:"100%", display:"flex",
+          flexDirection:"column", alignItems:"center", justifyContent:"center", padding:32
+        }}>
+          <div style={{height:44}}/>
+          <div style={{
+            width:80,height:80,borderRadius:"50%",background:BRAND.bgDark,
+            display:"flex",alignItems:"center",justifyContent:"center",
+            fontSize:36,boxShadow:"0 8px 24px rgba(0,0,0,0.3)",marginBottom:24
+          }}>{BRAND.emoji}</div>
+
+          <h2 style={{color:"white",fontWeight:900,fontSize:24,textAlign:"center",marginBottom:8}}>
+            Code de vérification
+          </h2>
+          <p style={{color:"rgba(255,255,255,0.7)",textAlign:"center",fontSize:14,marginBottom:32}}>
+            SMS envoyé au +33 {phone}
+          </p>
+
+          {/* Inputs OTP */}
+          <div style={{display:"flex",gap:12,marginBottom:28}}>
+            {digits.map((d,i) => (
+              <input
+                key={i} ref={refs[i]} type="number" value={d}
+                onChange={e=>handle(e.target.value,i)}
+                onKeyDown={e => {
+                  if (e.key==="Backspace" && !d && i>0) refs[i-1].current?.focus();
+                }}
+                style={{
+                  width:60,height:60,textAlign:"center",fontSize:24,fontWeight:900,
+                  border:"none",borderRadius:16,outline:"none",
+                  background: d ? BRAND.accent : "rgba(255,255,255,0.9)",
+                  color: d ? "white" : BRAND.text,
+                  boxShadow: d ? "0 4px 12px rgba(212,88,10,0.4)" : "none",
+                  transition:"all 0.2s"
+                }}
+              />
+            ))}
+          </div>
+
+          {/* Astuce test */}
+          <div style={{
+            background:"rgba(255,255,255,0.15)",borderRadius:20,
+            padding:"14px 24px",textAlign:"center",marginBottom:24,width:"100%"
+          }}>
+            <div style={{color:"white",fontSize:13,opacity:0.8}}>💡 Mode démo : entre le code</div>
+            <button
+              onClick={() => { setDigits(["1","2","3","4"]); setTimeout(onNext,300); }}
+              style={{
+                background:"none",border:"none",color:"white",
+                fontWeight:900,fontSize:28,cursor:"pointer",letterSpacing:8
+              }}
+            >1 2 3 4</button>
+          </div>
+
+          <button onClick={onBack} style={{
+            background:"none",border:"none",color:"rgba(255,255,255,0.6)",
+            fontSize:14,cursor:"pointer"
+          }}>← Retour</button>
+        </div>
+      );
+    }
+
+    // ============================================================
+    // ÉCRAN DASHBOARD
+    // ============================================================
+    function Dashboard({ phone }) {
+      const [pts, setPts] = useState(0);
+      const [tab, setTab] = useState("home"); // home | rewards | history | profile
+      const [modal, setModal] = useState(null);
+      const [toast, setToast] = useState(null);
+      const [used, setUsed] = useState([]);
+
+      const showToast = (m) => { setToast(m); setTimeout(()=>setToast(null),2500); };
+
+      // Animation points à l'arrivée
+      useEffect(() => {
+        let n = 0; const target = 75;
+        const t = setInterval(() => {
+          n = Math.min(n+3, target);
+          setPts(n);
+          if (n>=target) clearInterval(t);
+        }, 20);
+        return () => clearInterval(t);
+      }, []);
+
+      const nextReward = REWARDS.find(r => !used.includes(r.id) && r.pts > pts);
+      const progress = nextReward ? Math.min((pts/nextReward.pts)*100,100) : 100;
+
+      // HOME TAB
+      const HomeTab = () => (
+        <div style={{padding:"16px 16px 100px"}}>
+          {/* Carte points */}
+          <div style={{
+            background:`linear-gradient(135deg, ${BRAND.bg}, ${BRAND.bgDark})`,
+            borderRadius:24, padding:20, marginBottom:16,
+            boxShadow:"0 8px 24px rgba(200,149,108,0.35)"
+          }}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}}>
+              <div>
+                <div style={{color:"rgba(255,255,255,0.7)",fontSize:12,fontWeight:700,textTransform:"uppercase",letterSpacing:1}}>
+                  Mes points
+                </div>
+                <div style={{color:"white",fontWeight:900,fontSize:48,lineHeight:1.1}}>
+                  {pts}<span style={{fontSize:22,opacity:0.7}}> pts</span>
+                </div>
+              </div>
+              {nextReward && (
+                <div style={{textAlign:"right"}}>
+                  <div style={{color:"rgba(255,255,255,0.7)",fontSize:11}}>Prochain palier</div>
+                  <div style={{color:"white",fontWeight:900,fontSize:18}}>{nextReward.pts} pts</div>
+                  <div style={{color:"rgba(255,255,255,0.6)",fontSize:11}}>{nextReward.emoji} {nextReward.title.split(' ').slice(0,2).join(' ')}</div>
+                </div>
+              )}
+            </div>
+
+            {/* Progress bar */}
+            <div style={{height:10,background:"rgba(255,255,255,0.2)",borderRadius:10,overflow:"hidden"}}>
+              <div style={{
+                height:"100%",borderRadius:10,
+                background:"linear-gradient(90deg,#FFD700,#FF8C00)",
+                width:`${progress}%`,transition:"width 1s ease"
+              }}/>
+            </div>
+            <div style={{display:"flex",justifyContent:"space-between",color:"rgba(255,255,255,0.5)",fontSize:11,marginTop:4}}>
+              <span>0</span>
+              {nextReward && <span>{nextReward.pts} pts</span>}
+            </div>
+          </div>
+
+          {/* Bouton scanner */}
+          <button
+            onClick={() => {
+              const earned = Math.floor(Math.random()*15)+8;
+              setPts(p=>p+earned);
+              showToast(`+${earned} points gagnés ! 🎉`);
+            }}
+            style={{
+              width:"100%",padding:"16px 0",borderRadius:18,border:"none",
+              background:`linear-gradient(135deg,${BRAND.accent},${BRAND.bgDark})`,
+              color:"white",fontWeight:900,fontSize:16,cursor:"pointer",
+              boxShadow:"0 6px 20px rgba(212,88,10,0.3)",marginBottom:20,
+              display:"flex",alignItems:"center",justifyContent:"center",gap:8
+            }}
+          >📱 Scanner ma commande</button>
+
+          {/* Récompenses dispo */}
+          <div style={{marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <div style={{fontWeight:900,fontSize:16,color:BRAND.text}}>Récompenses</div>
+            <div onClick={()=>setTab("rewards")} style={{fontSize:12,color:BRAND.accent,fontWeight:700,cursor:"pointer"}}>Voir tout →</div>
+          </div>
+          <div style={{display:"flex",gap:12,overflowX:"auto",paddingBottom:8}}>
+            {REWARDS.map(r => (
+              <div key={r.id} style={{width:150,flexShrink:0}}>
+                <RewardCard r={r} pts={pts} onClick={()=>{
+                  if (pts>=r.pts && !used.includes(r.id)) setModal(r);
+                  else if (used.includes(r.id)) showToast("Déjà utilisée ✓");
+                  else showToast(`Il te manque ${r.pts-pts} pts 🔒`);
+                }}/>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+
+      // REWARDS TAB
+      const RewardsTab = () => (
+        <div style={{padding:"16px 16px 100px"}}>
+          <h2 style={{fontWeight:900,fontSize:20,color:BRAND.text,marginBottom:16}}>Mes récompenses</h2>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            {REWARDS.map(r => (
+              <RewardCard key={r.id} r={r} pts={pts} onClick={()=>{
+                if (pts>=r.pts && !used.includes(r.id)) setModal(r);
+                else if (used.includes(r.id)) showToast("Déjà utilisée ✓");
+                else showToast(`Il te manque ${r.pts-pts} pts 🔒`);
+              }}/>
+            ))}
+          </div>
+          {pts < REWARDS[0].pts && (
+            <div style={{
+              marginTop:16,background:"#FFF9F3",borderRadius:20,padding:16,textAlign:"center",
+              border:"2px dashed #E8D5C0"
+            }}>
+              <div style={{fontSize:28,marginBottom:8}}>🎯</div>
+              <div style={{fontWeight:700,color:BRAND.text}}>Plus que {REWARDS[0].pts-pts} points</div>
+              <div style={{fontSize:13,color:"#999",marginTop:4}}>pour débloquer ta première récompense !</div>
+            </div>
+          )}
+        </div>
+      );
+
+      // HISTORY TAB
+      const HistoryTab = () => (
+        <div style={{padding:"16px 16px 100px"}}>
+          <h2 style={{fontWeight:900,fontSize:20,color:BRAND.text,marginBottom:16}}>Historique</h2>
+          {[
+            {date:"Aujourd'hui",label:"Commande #1042",pts:"+15",type:"earn"},
+            {date:"Hier",label:"Commande #1039",pts:"+20",type:"earn"},
+            {date:"15 mars",label:"Commande #1031",pts:"+10",type:"earn"},
+            {date:"12 mars",label:"Récompense utilisée 🎁",pts:"-50",type:"spend"},
+            {date:"10 mars",label:"Commande #1025",pts:"+25",type:"earn"},
+            {date:"8 mars",label:"Commande #1019",pts:"+15",type:"earn"},
+          ].map((item,i) => (
+            <div key={i} style={{
+              display:"flex",alignItems:"center",justifyContent:"space-between",
+              padding:"14px 0",borderBottom:"1px solid #F0E8E0"
+            }}>
+              <div style={{display:"flex",alignItems:"center",gap:12}}>
+                <div style={{
+                  width:42,height:42,borderRadius:14,fontSize:18,
+                  display:"flex",alignItems:"center",justifyContent:"center",
+                  background: item.type==="earn"?"#E8F5E9":"#FEE2E2"
+                }}>{item.type==="earn"?"🛒":"🎁"}</div>
+                <div>
+                  <div style={{fontWeight:700,fontSize:14,color:BRAND.text}}>{item.label}</div>
+                  <div style={{fontSize:12,color:"#AAA"}}>{item.date}</div>
+                </div>
+              </div>
+              <div style={{
+                fontWeight:900,fontSize:16,
+                color: item.type==="earn"?"#22c55e":"#ef4444"
+              }}>{item.pts}</div>
+            </div>
+          ))}
+        </div>
+      );
+
+      // PROFILE TAB
+      const ProfileTab = () => (
+        <div style={{padding:"16px 16px 100px"}}>
+          <div style={{
+            display:"flex",flexDirection:"column",alignItems:"center",
+            padding:"24px 0 32px",
+          }}>
+            <div style={{
+              width:80,height:80,borderRadius:"50%",
+              background:`linear-gradient(135deg,${BRAND.bg},${BRAND.bgDark})`,
+              display:"flex",alignItems:"center",justifyContent:"center",
+              fontSize:32,marginBottom:12,boxShadow:"0 4px 16px rgba(200,149,108,0.4)"
+            }}>👤</div>
+            <div style={{fontWeight:900,fontSize:20,color:BRAND.text}}>Mon profil</div>
+            <div style={{fontSize:14,color:"#999",marginTop:4}}>+33 {phone}</div>
+          </div>
+
+          {/* Stats */}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:20}}>
+            {[
+              {label:"Points gagnés",val:`${pts} pts`,emoji:"⭐"},
+              {label:"Commandes",val:"6",emoji:"🛒"},
+              {label:"Récompenses",val:`${used.length}`,emoji:"🎁"},
+              {label:"Membre depuis",val:"Mars 2026",emoji:"📅"},
+            ].map((s,i) => (
+              <div key={i} style={{
+                background:"white",borderRadius:18,padding:16,
+                boxShadow:"0 2px 8px rgba(0,0,0,0.06)",textAlign:"center"
+              }}>
+                <div style={{fontSize:24,marginBottom:6}}>{s.emoji}</div>
+                <div style={{fontWeight:900,fontSize:16,color:BRAND.text}}>{s.val}</div>
+                <div style={{fontSize:11,color:"#AAA"}}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {[
+            {icon:"🔔",label:"Notifications SMS",sub:"Activées"},
+            {icon:"🌐",label:"Langue",sub:"Français"},
+            {icon:"🔒",label:"Confidentialité",sub:"Voir la politique"},
+            {icon:"💬",label:"Nous contacter",sub:"contact@chezmoi.fr"},
+          ].map((item,i) => (
+            <div key={i} style={{
+              display:"flex",alignItems:"center",justifyContent:"space-between",
+              background:"white",borderRadius:16,padding:"14px 16px",
+              marginBottom:8,boxShadow:"0 2px 8px rgba(0,0,0,0.04)",cursor:"pointer"
+            }}>
+              <div style={{display:"flex",alignItems:"center",gap:12}}>
+                <span style={{fontSize:20}}>{item.icon}</span>
+                <div>
+                  <div style={{fontWeight:700,fontSize:14,color:BRAND.text}}>{item.label}</div>
+                  <div style={{fontSize:12,color:"#AAA"}}>{item.sub}</div>
+                </div>
+              </div>
+              <span style={{color:"#CCC",fontSize:18}}>›</span>
+            </div>
+          ))}
+        </div>
+      );
+
+      return (
+        <div style={{background:"#F5F0EB",minHeight:"100%",display:"flex",flexDirection:"column"}}>
+          {/* Status bar */}
+          <div style={{height:44}}/>
+
+          {/* Header */}
+          <div style={{
+            display:"flex",alignItems:"center",justifyContent:"space-between",
+            padding:"8px 20px 12px",background:"white",
+            borderBottom:"1px solid #F0E8E0"
+          }}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <div style={{
+                width:36,height:36,borderRadius:"50%",background:BRAND.bg,
+                display:"flex",alignItems:"center",justifyContent:"center",fontSize:18
+              }}>{BRAND.emoji}</div>
+              <div style={{fontWeight:900,fontSize:15,color:BRAND.text}}>{BRAND.name}</div>
+            </div>
+            <div style={{display:"flex",gap:8,alignItems:"center"}}>
+              <div style={{
+                background:BRAND.card,borderRadius:10,padding:"4px 10px",
+                fontSize:12,fontWeight:800,color:BRAND.accent
+              }}>⭐ {pts} pts</div>
+              <div style={{
+                width:34,height:34,borderRadius:"50%",
+                background:`linear-gradient(135deg,${BRAND.bg},${BRAND.bgDark})`,
+                display:"flex",alignItems:"center",justifyContent:"center",
+                fontSize:14,fontWeight:900,color:"white"
+              }}>E</div>
+            </div>
+          </div>
+
+          {/* Contenu */}
+          <div style={{flex:1,overflowY:"auto"}}>
+            {tab==="home"    && <HomeTab/>}
+            {tab==="rewards" && <RewardsTab/>}
+            {tab==="history" && <HistoryTab/>}
+            {tab==="profile" && <ProfileTab/>}
+          </div>
+
+          {/* Bottom nav */}
+          <div className="bottom-nav" style={{padding:"4px 0 20px"}}>
+            {[
+              {id:"home",    icon:"🏠", label:"Accueil"},
+              {id:"rewards", icon:"🎁", label:"Récompenses"},
+              {id:"history", icon:"📋", label:"Historique"},
+              {id:"profile", icon:"👤", label:"Profil"},
+            ].map(n => (
+              <div key={n.id} className="nav-item" onClick={()=>setTab(n.id)}
+                style={{color: tab===n.id ? BRAND.accent : "#CCC"}}>
+                <span style={{fontSize: tab===n.id ? 26:22, transition:"font-size 0.2s"}}>{n.icon}</span>
+                <span style={{fontWeight: tab===n.id ? 800:600}}>{n.label}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Modal récompense */}
+          {modal && (
+            <div style={{
+              position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",
+              display:"flex",alignItems:"flex-end",zIndex:500
+            }} onClick={()=>setModal(null)}>
+              <div
+                className="slide-up"
+                onClick={e=>e.stopPropagation()}
+                style={{
+                  width:"100%",background:"white",borderRadius:"28px 28px 0 0",
+                  padding:"24px 24px 40px"
+                }}
+              >
+                <div style={{width:40,height:4,background:"#DDD",borderRadius:4,margin:"0 auto 20px"}}/>
+                <div style={{textAlign:"center",marginBottom:20}}>
+                  <div style={{fontSize:48,marginBottom:8}}>{modal.emoji}</div>
+                  <h3 style={{fontWeight:900,fontSize:22,color:BRAND.text}}>{modal.title}</h3>
+                  <p style={{fontSize:13,color:"#999",marginTop:4}}>{modal.desc}</p>
+                </div>
+
+                {/* QR code déco */}
+                <div style={{
+                  width:120,height:120,borderRadius:20,
+                  background:BRAND.card,margin:"0 auto 20px",
+                  display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,
+                  padding:14
+                }}>
+                  {Array(9).fill(0).map((_,i)=>(
+                    <div key={i} style={{
+                      borderRadius:4,
+                      background:[0,2,6,8].includes(i)?BRAND.text:i===4?BRAND.accent:BRAND.card
+                    }}/>
+                  ))}
+                </div>
+
+                <div style={{
+                  background:BRAND.card,borderRadius:16,padding:12,
+                  textAlign:"center",marginBottom:16
+                }}>
+                  <div style={{fontSize:12,color:"#AAA"}}>Coûte</div>
+                  <div style={{fontSize:24,fontWeight:900,color:BRAND.accent}}>{modal.pts} points</div>
+                  <div style={{fontSize:12,color:"#AAA"}}>Il te reste {pts} pts</div>
+                </div>
+
+                <button
+                  onClick={()=>{
+                    setUsed([...used,modal.id]);
+                    setPts(p=>Math.max(0,p-modal.pts));
+                    setModal(null);
+                    showToast("🎉 Récompense utilisée !");
+                  }}
+                  style={{
+                    width:"100%",padding:"16px",borderRadius:18,border:"none",
+                    background:`linear-gradient(135deg,${BRAND.accent},${BRAND.bgDark})`,
+                    color:"white",fontWeight:900,fontSize:16,cursor:"pointer",
+                    marginBottom:10,boxShadow:"0 6px 20px rgba(212,88,10,0.3)"
+                  }}
+                >Utiliser cette récompense</button>
+                <button
+                  onClick={()=>setModal(null)}
+                  style={{
+                    width:"100%",padding:"12px",borderRadius:18,border:"none",
+                    background:"#F5F0EB",color:"#999",fontWeight:700,fontSize:14,cursor:"pointer"
+                  }}
+                >Annuler</button>
+              </div>
+            </div>
+          )}
+
+          {toast && <Toast msg={toast}/>}
+        </div>
+      );
+    }
+
+    // ============================================================
+    // APP PRINCIPALE
+    // ============================================================
+    function App() {
+      const [screen, setScreen] = useState("welcome");
+      const [phone, setPhone] = useState("");
+
+      if (screen==="welcome") return <Welcome onNext={p=>{setPhone(p);setScreen("otp");}}/>;
+      if (screen==="otp")     return <OTP phone={phone} onNext={()=>setScreen("dashboard")} onBack={()=>setScreen("welcome")}/>;
+      return <Dashboard phone={phone}/>;
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("app-root"));
+    root.render(<App/>);
+  </script>
+</body>
+</html>
