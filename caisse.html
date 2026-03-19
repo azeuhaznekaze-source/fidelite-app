@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chez Moi â Caisse QR</title>
   <meta name="theme-color" content="#D4580A">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body {
@@ -108,7 +109,7 @@
   <div class="pts-label">Points Ã  attribuer : <span id="ptsDisplay">15</span> pts</div>
 
   <div class="qr-wrap">
-    <img id="qrImg" src="" width="380" height="380" alt="QR Code">
+    <div id="qrCanvas" style="display:flex;justify-content:center;align-items:center;min-height:300px;"></div>
     <div class="qr-code-text" id="qrText"></div>
   </div>
 
@@ -164,13 +165,18 @@
     refreshQR();
   }
 
+  let qrInstance = null;
   function refreshQR() {
     const data = generateQRData(currentPts);
-    const url = 'https://api.qrserver.com/v1/create-qr-code/?size=380x380&data='
-      + encodeURIComponent(data)
-      + '&color=000000&bgcolor=FFFFFF&ecc=H&qzone=2';
-    document.getElementById('qrImg').src = url;
     document.getElementById('qrText').textContent = data;
+    const container = document.getElementById('qrCanvas');
+    container.innerHTML = '';
+    qrInstance = new QRCode(container, {
+      text: data,
+      width: 340,
+      height: 340,
+      correctLevel: QRCode.CorrectLevel.H
+    });
   }
 
   function updateTimer() {
