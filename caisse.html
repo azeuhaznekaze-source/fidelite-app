@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chez Moi — Caisse QR</title>
+  <title>Chez Moi â Caisse QR</title>
   <meta name="theme-color" content="#D4580A">
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -39,7 +39,7 @@
       margin: 16px 0;
       position: relative;
     }
-    .qr-wrap img { display:block; margin:0 auto; border-radius:12px; }
+    .qr-wrap img { display:block; margin:0 auto; border-radius:12px; max-width:100%; }
     .qr-code-text {
       font-family: monospace;
       font-size: 10px;
@@ -95,25 +95,25 @@
 <body>
 <div class="card">
   <div class="brand">
-    <div class="brand-icon">🍕</div>
+    <div class="brand-icon">ð</div>
     <div class="brand-name">Chez Moi</div>
   </div>
-  <div class="tagline">Programme de fidélité</div>
+  <div class="tagline">Programme de fidÃ©litÃ©</div>
 
   <div class="valid-badge">
     <span class="valid-dot"></span>
     QR Code actif
   </div>
 
-  <div class="pts-label">Points à attribuer : <span id="ptsDisplay">15</span> pts</div>
+  <div class="pts-label">Points Ã  attribuer : <span id="ptsDisplay">15</span> pts</div>
 
   <div class="qr-wrap">
-    <img id="qrImg" src="" width="220" height="220" alt="QR Code">
+    <img id="qrImg" src="" width="380" height="380" alt="QR Code">
     <div class="qr-code-text" id="qrText"></div>
   </div>
 
   <div class="timer-row">
-    <span class="timer-icon">⏱</span>
+    <span class="timer-icon">â±</span>
     <span class="timer-text">Renouvellement dans</span>
     <span class="timer-val" id="timer">5:00</span>
   </div>
@@ -125,7 +125,7 @@
       <button class="pts-btn" onclick="setPts(10)">+10 pts</button>
       <button class="pts-btn active" onclick="setPts(15)">+15 pts</button>
       <button class="pts-btn" onclick="setPts(20)">+20 pts</button>
-      <button class="pts-btn" onclick="setPts(30)">+30 pts ⭐</button>
+      <button class="pts-btn" onclick="setPts(30)">+30 pts â­</button>
     </div>
   </div>
 
@@ -166,9 +166,9 @@
 
   function refreshQR() {
     const data = generateQRData(currentPts);
-    const url = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='
+    const url = 'https://api.qrserver.com/v1/create-qr-code/?size=380x380&data='
       + encodeURIComponent(data)
-      + '&color=2C1810&bgcolor=FFF9F3&ecc=H&qzone=1';
+      + '&color=000000&bgcolor=FFFFFF&ecc=H&qzone=2';
     document.getElementById('qrImg').src = url;
     document.getElementById('qrText').textContent = data;
   }
